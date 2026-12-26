@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kathmandu Food Shock Tracker</title>
+<style>
+:root{color-scheme:light;--page:#f6f6f4;--card:#fff;--ink:#191919;--soft:#666;--line:#e4e4e1;--days:#257de0;--between:#f47230;--weeks:#00b894}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#333;--days:#338ced;--between:#e76624;--weeks:#00a888}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1160px;margin:auto;padding:28px 20px 48px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}h2{font-size:17px;margin:0 0 2px}
+p{margin:0;max-width:75ch}.soft,.note{color:var(--soft)}.note{font-size:13px}
+.tiles,.grid{display:grid;gap:16px;margin-top:20px}.tiles{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;min-width:0}
+.big{font-size:30px;font-weight:650;line-height:1.2}
+.filter{margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:6px;padding:6px 8px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:8px 0}.legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--c)}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--soft);font-size:12px}svg text.v{fill:var(--ink)}
+.hit{fill:transparent;outline:none}.hit:hover+.m,.hit:focus+.m{opacity:.7}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--soft);border-radius:6px;padding:7px 10px;font-size:13px;display:none;max-width:260px;z-index:2}#tip b{display:block;font-size:15px}
+details{margin-top:20px}.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:13px;margin-top:8px}th,td{text-align:left;padding:4px 12px 4px 0;border-bottom:1px solid var(--line)}td{font-variant-numeric:tabular-nums}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body><main>
+<h1>When the hills slide, what happens to the price of tomatoes?</h1>
+<p class="soft">Wholesale prices at Kalimati market in Kathmandu, compared before and after days with many landslides and floods along the main supply roads. May 2023 to September 2026.</p>
+<section class="tiles" id="tiles"></section>
+<section class="grid">
+<div class="card"><h2>Which vegetables rise most?</h2><p class="note">Average extra price change in the week after a shock, beyond what is usual for the season</p><div class="legend" id="legend"></div><div id="ranking"></div></div>
+<div class="card"><h2>How fast do prices move?</h2><p class="note">100 = average price in the two weeks before the shock</p><div id="timeline"></div>
+<div class="filter"><label for="veg">Vegetable</label><select id="veg"></select></div>
+<h2 style="margin-top:14px" id="shockTitle"></h2><p class="note">Price in the week after each shock compared with the two weeks before. Not adjusted for season.</p><div id="shocks"></div></div>
+</section>
+<details class="card"><summary>Show the ranking as a table</summary><div class="scroll" id="table"></div></details>
+<p class="note" style="margin-top:18px">A shock is a day with at least 5 landslides or floods in 9 districts on the supply roads. Later bad days within two weeks count as the same shock. The data shows that prices rise after shocks. It does not prove that a closed road caused each rise, because heavy rain also damages crops. Sources: Kalimati Fruits and Vegetable Market Development Board, collected by ErKiran/kalimati, and the BIPAD Portal, compiled by Malik Pelumi Bello.</p>
+</main><div id="tip" role="status"></div>
+<script>
+const D=__DATA__;
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+const COLOR={days:'var(--days)','in between':'var(--between)',weeks:'var(--weeks)'};
+const NAME={days:'Spoils in days','in between':'In between',weeks:'Keeps for weeks'};
+const pct=x=>{const n=Math.round(x);return (n>0?'+':n<0?'\u2212':'')+Math.abs(n)+'%'};
+const day=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+function el(tag,at,parent,text){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(text!=null)e.textContent=text;parent.append(e);return e}
+function html(tag,text,parent,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
+function svg(id,w,h,label){$(id).replaceChildren();return el('svg',{viewBox:`0 0 ${w} ${h}`,role:'group','aria-label':label},$(id))}
+function show(x,y,head,lines){const t=$('tip');t.replaceChildren();html('b',head,t);lines.forEach(l=>html('div',l,t));t.style.display='block';t.style.left=Math.min(x+14,innerWidth-t.offsetWidth-8)+'px';t.style.top=Math.min(y+14,innerHeight-t.offsetHeight-8)+'px'}
+const hide=()=>$('tip').style.display='none';
+function hover(e,head,lines){e.setAttribute('tabindex',0);e.setAttribute('role','img');e.setAttribute('aria-label',[...lines,head].join(', '));e.onpointermove=v=>show(v.clientX,v.clientY,head,lines);e.onpointerleave=e.onblur=hide;e.onfocus=()=>{const r=e.getBoundingClientRect();show(r.left+r.width/2,r.top,head,lines)}}
+// A bar with rounded corners at the value end only.
+function barH(x0,x1,y,h){const s=x1<x0?-1:1,r=Math.min(4,Math.abs(x1-x0));return `M${x0} ${y}H${x1-s*r}Q${x1} ${y} ${x1} ${y+r}V${y+h-r}Q${x1} ${y+h} ${x1-s*r} ${y+h}H${x0}Z`}
+function barV(x,w,y0,y1){const s=y1<y0?1:-1,r=Math.min(4,Math.abs(y1-y0));return `M${x} ${y0}V${y1+s*r}Q${x} ${y1} ${x+r} ${y1}H${x+w-r}Q${x+w} ${y1} ${x+w} ${y1+s*r}V${y0}Z`}
+
+const rank=D.vegetable_ranking,shelf=Object.fromEntries(D.shelf_life.map(r=>[r.keeps,r])),used=D.shock_list.filter(r=>r.vegetables>0);
+[[pct(shelf.days.avg_extra_pct),'extra rise for vegetables that spoil in days'],[pct(shelf.weeks.avg_extra_pct),'extra change for ones that keep for weeks, such as potatoes and onions'],['#'+rank.find(r=>r.vegetable.startsWith('Tomato')).place+' of '+rank.length,'is the highest place for a tomato. '+rank[0].vegetable+' is first'],[used.length,'shocks with enough price data, out of '+D.shock_list.length]].forEach(([a,b])=>{const c=html('div','',$('tiles'),'card');html('div',a,c,'big');html('div',b,c,'soft')});
+Object.keys(COLOR).forEach(k=>html('span',NAME[k],$('legend')).style.setProperty('--c',COLOR[k]));
+
+(function(){const W=540,L=158,R=44,row=20,H=rank.length*row+6,lo=Math.min(0,...rank.map(r=>r.avg_extra_pct)),hi=Math.max(...rank.map(r=>r.avg_extra_pct)),x=v=>L+44+(v-lo)/(hi-lo)*(W-L-R-44),s=svg('ranking',W,H,'Average extra price change by vegetable');
+rank.forEach((r,i)=>{const y=i*row+4,v=r.avg_extra_pct,tom=r.vegetable.startsWith('Tomato');const t=el('text',{x:L,y:y+11,'text-anchor':'end',class:'v'},s,r.vegetable);if(tom)t.style.fontWeight=700;
+const h=el('rect',{x:0,y:y-3,width:W,height:row,class:'hit'},s);el('path',{d:barH(x(0),x(v),y,13),fill:COLOR[r.keeps],class:'m','pointer-events':'none'},s);
+el('text',{x:v<0?x(v)-4:x(v)+5,y:y+11,'text-anchor':v<0?'end':'start',class:'v','pointer-events':'none'},s,pct(v));hover(h,pct(v)+' extra',[r.vegetable,'Average change '+pct(r.avg_change_pct),'Above usual in '+r.shocks_above_usual+' of '+r.shocks+' shocks'])});
+el('line',{x1:x(0),x2:x(0),y1:0,y2:H,stroke:'var(--soft)'},s)})();
+
+(function(){const W=540,H=250,L=36,R=118,T=12,B=30,T0=D.timeline,days=[...new Set(T0.map(r=>r.day))].sort((a,b)=>a-b),vals=T0.map(r=>r.price_index),lo=Math.floor(Math.min(...vals)/10)*10,hi=Math.ceil(Math.max(...vals)/10)*10,x=d=>L+(d-days[0])/(days.at(-1)-days[0])*(W-L-R),y=v=>H-B-(v-lo)/(hi-lo)*(H-T-B),s=svg('timeline',W,H,'Price index by day around a shock');
+for(let v=lo;v<=hi;v+=10){el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'var(--line)'},s);el('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},s,v)}
+[-14,-7,0,7,14].forEach(d=>el('text',{x:x(d),y:H-10,'text-anchor':'middle'},s,d?(d>0?'+':'\u2212')+Math.abs(d):'Shock'));el('line',{x1:x(0),x2:x(0),y1:T,y2:H-B,stroke:'var(--soft)','stroke-dasharray':'3 3'},s);
+Object.keys(COLOR).forEach(k=>{const rows=T0.filter(r=>r.keeps===k);el('path',{d:rows.map((r,i)=>(i?'L':'M')+x(r.day)+' '+y(r.price_index)).join(''),fill:'none',stroke:COLOR[k],'stroke-width':2,'stroke-linejoin':'round'},s);el('text',{x:W-R+8,y:y(rows.at(-1).price_index)+4,class:'v'},s,NAME[k])});
+const c=el('line',{y1:T,y2:H-B,stroke:'var(--ink)',visibility:'hidden'},s),h=el('rect',{x:L,y:T,width:W-L-R,height:H-T-B,class:'hit',tabindex:0,role:'img','aria-label':'Use the arrow keys to read each day'},s);let cur=0;
+function at(d,px,py){cur=d;c.setAttribute('x1',x(d));c.setAttribute('x2',x(d));c.setAttribute('visibility','visible');show(px,py,d?Math.abs(d)+(Math.abs(d)==1?' day ':' days ')+(d<0?'before':'after'):'Day of the shock',Object.keys(COLOR).map(k=>Math.round(T0.find(r=>r.day===d&&r.keeps===k).price_index)+'  '+NAME[k]))}
+h.onpointermove=e=>{const b=h.getBoundingClientRect();at(Math.round(days[0]+(e.clientX-b.left)/b.width*(days.at(-1)-days[0])),e.clientX,e.clientY)};
+const key=()=>{const b=s.getBoundingClientRect();at(cur,b.left+x(cur)/W*b.width,b.top+20)};h.onfocus=key;h.onkeydown=e=>{const m={ArrowLeft:-1,ArrowRight:1}[e.key];if(m){e.preventDefault();cur=Math.max(days[0],Math.min(days.at(-1),cur+m));key()}};h.onblur=h.onpointerleave=()=>{hide();c.setAttribute('visibility','hidden')}})();
+
+[...new Set(D.shock_changes.map(r=>r.vegetable))].sort().forEach(v=>html('option',v,$('veg')).value=v);
+function drawShocks(){const veg=$('veg').value;$('shockTitle').textContent=veg+' after each shock';const rows=D.shock_list.map(s=>({date:s.shock_date,r:D.shock_changes.find(c=>c.shock_date===s.shock_date&&c.vegetable===veg)}));
+const W=540,H=270,L=44,R=6,T=20,B=58,v=rows.filter(o=>o.r).map(o=>o.r.change_pct),lo=Math.min(0,...v),hi=Math.max(10,...v),y=a=>H-B-(a-lo)/(hi-lo)*(H-T-B),step=(W-L-R)/rows.length,s=svg('shocks',W,H,veg+' price change after each shock');
+const gap=[10,25,50,100].find(g=>(hi-lo)/g<=6)||200;for(let a=Math.ceil(lo/gap)*gap;a<=hi;a+=gap){el('line',{x1:L,x2:W-R,y1:y(a),y2:y(a),stroke:a?'var(--line)':'var(--soft)'},s);el('text',{x:L-6,y:y(a)+4,'text-anchor':'end'},s,a?pct(a):'0%')}
+const top=v.length?Math.max(...v):null;rows.forEach((o,i)=>{const cx=L+step*(i+.5),d=new Date(o.date+'T00:00');el('text',{x:cx,y:H-B+22,'text-anchor':'middle'},s,d.toLocaleDateString('en-GB',{month:'short'}));if(!i||rows[i-1].date.slice(0,4)!==o.date.slice(0,4))el('text',{x:cx-10,y:H-B+42,class:'v'},s,o.date.slice(0,4));
+const h=el('rect',{x:cx-step/2,y:T,width:step,height:H-T-B,class:'hit'},s);if(!o.r){el('text',{x:cx,y:y(0)-6,'text-anchor':'middle','pointer-events':'none'},s,'n/a');hover(h,'Not enough prices',[day(o.date)]);return}
+const c=o.r.change_pct;el('path',{d:barV(cx-9,18,y(0),y(c)),fill:COLOR[o.r.keeps],class:'m','pointer-events':'none'},s);if(c===top)el('text',{x:cx,y:y(Math.max(c,0))-6,'text-anchor':'middle',class:'v','pointer-events':'none'},s,pct(c));hover(h,pct(c),[day(o.date),'Rs '+o.r.price_before.toFixed(0)+' to Rs '+o.r.price_after.toFixed(0)+' per kg','Usual for the season '+pct(o.r.usual_change_pct)])})}
+$('veg').value='Tomato (small local)';$('veg').onchange=drawShocks;drawShocks();
+
+(function(){const t=document.createElement('table');$('table').append(t);const h=t.insertRow();['Place','Vegetable','Storage','Shocks','Average change','Extra change','Shocks above usual'].forEach(x=>html('th',x,h));rank.forEach(r=>{const w=t.insertRow();[r.place,r.vegetable,NAME[r.keeps],r.shocks,pct(r.avg_change_pct),pct(r.avg_extra_pct),r.shocks_above_usual].forEach(x=>html('td',x,w))})})();
+</script></body></html>
